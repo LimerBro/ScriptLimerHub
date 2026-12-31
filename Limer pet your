@@ -1,6 +1,7 @@
 
 --========================================================
--- ENCOUNTERS X | ULTIMATE CONTROL CENTER v3.0
+-- ENCOUNTERS X v3.1
+-- Ultimate Gaming Control Center
 -- LocalScript
 --========================================================
 
@@ -10,13 +11,12 @@ local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
-local StarterGui = game:GetService("StarterGui")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
+local VERSION = "3.1"
 local START_TIME = os.clock()
-local VERSION = "3.0.0"
 
 local FOLDER = "MyEncounters"
 local TARGET = "Clasp"
@@ -27,10 +27,9 @@ local TARGET = "Clasp"
 
 local Config = {
     Accent = Color3.fromRGB(140, 90, 255),
-    Background = Color3.fromRGB(12, 14, 23),
 
-    WindowSize = "Medium",
     Animation = true,
+    WindowSize = "Medium",
 
     AutoSkip = false,
     AutoTP = false,
@@ -90,7 +89,7 @@ local function round(obj, radius)
 end
 
 local function outline(obj, color, transparency)
-    make("UIStroke", {
+    return make("UIStroke", {
         Color = color or C.border,
         Thickness = 1,
         Transparency = transparency or 0,
@@ -105,7 +104,7 @@ local function animate(obj, props, duration)
         return
     end
 
-    local t = TweenService:Create(
+    local tween = TweenService:Create(
         obj,
         TweenInfo.new(
             duration or 0.22,
@@ -115,8 +114,8 @@ local function animate(obj, props, duration)
         props
     )
 
-    t:Play()
-    return t
+    tween:Play()
+    return tween
 end
 
 local function text(parent, value, size, pos, font, color)
@@ -177,6 +176,17 @@ local function card(parent, size, pos)
     return f
 end
 
+local function setStatus(value, color)
+    if not statusText or not statusText.Parent then return end
+
+    statusText.Text = "● " .. value
+    statusText.TextColor3 = color or C.muted
+end
+
+--========================================================
+-- GAME FUNCTIONS
+--========================================================
+
 local function getRelay()
     local rescue = RS:FindFirstChild("Rescue")
     local relay = rescue and rescue:FindFirstChild("Relay")
@@ -196,6 +206,7 @@ local function getTarget(arena)
 
     if clasp:IsA("BasePart") then
         return clasp.CFrame + Vector3.new(0, 4, 0)
+
     elseif clasp:IsA("Model") then
         return clasp:GetPivot() + Vector3.new(0, 4, 0)
     end
@@ -213,7 +224,12 @@ local function naturalSort(a, b)
     local pb, nb = b.Name:match("^(.-)(%d+)$")
 
     if na and nb and pa == pb then
-        return tonumber(na) < tonumber(nb)
+        local n1 = tonumber(na)
+        local n2 = tonumber(nb)
+
+        if n1 ~= n2 then
+            return n1 < n2
+        end
     end
 
     return a.Name:lower() < b.Name:lower()
@@ -224,7 +240,10 @@ end
 --========================================================
 
 local old = playerGui:FindFirstChild("EncountersMenuGui")
-if old then old:Destroy() end
+
+if old then
+    old:Destroy()
+end
 
 --========================================================
 -- ROOT
@@ -246,7 +265,8 @@ local main = make("Frame", {
 }, gui)
 
 round(main, 16)
-outline(main, C.accent, 0.15)
+
+local mainStroke = outline(main, C.accent, 0.15)
 
 --========================================================
 -- HEADER
@@ -267,14 +287,20 @@ local logo = make("Frame", {
 
 round(logo, 11)
 
-text(logo, "X", UDim2.fromScale(1, 1),
-    UDim2.new(), Enum.Font.GothamBlack, C.white
-).TextXAlignment = Enum.TextXAlignment.Center
+local logoText = text(
+    logo,
+    "X",
+    UDim2.fromScale(1, 1),
+    UDim2.new(),
+    Enum.Font.GothamBlack
+)
+
+logoText.TextXAlignment = Enum.TextXAlignment.Center
 
 text(header, "ENCOUNTERS X",
     UDim2.new(0, 200, 0, 25),
     UDim2.fromOffset(60, 7),
-    Enum.Font.GothamBold, C.white
+    Enum.Font.GothamBold
 ).TextSize = 16
 
 text(header, "ULTIMATE CONTROL CENTER",
@@ -351,18 +377,14 @@ local statusText = text(footer, "● READY",
     UDim2.fromOffset(12, 0),
     Enum.Font.Gotham, C.muted
 )
+
 statusText.TextSize = 9
 
-text(footer, "ENCOUNTERS X  /  v" .. VERSION,
+text(footer, "ENCOUNTERS X / v" .. VERSION,
     UDim2.new(0.35, -10, 1, 0),
     UDim2.new(0.65, 0, 0, 0),
     Enum.Font.GothamBold, C.accent
 ).TextSize = 9
-
-local function setStatus(value, color)
-    statusText.Text = "● " .. value
-    statusText.TextColor3 = color or C.muted
-end
 
 local function createPage(name)
     local p = make("Frame", {
@@ -462,7 +484,7 @@ end)
 text(profile, player.DisplayName,
     UDim2.new(1, -62, 0, 22),
     UDim2.fromOffset(56, 29),
-    Enum.Font.GothamBold, C.white
+    Enum.Font.GothamBold
 ).TextSize = 11
 
 text(profile, "@" .. player.Name,
@@ -471,7 +493,7 @@ text(profile, "@" .. player.Name,
     Enum.Font.Gotham, C.muted
 ).TextSize = 9
 
-local session = text(profile, "SESSION  00:00:00",
+local session = text(profile, "SESSION 00:00:00",
     UDim2.new(1, -12, 0, 19),
     UDim2.fromOffset(9, 82),
     Enum.Font.GothamBold, C.accent
@@ -488,7 +510,7 @@ task.spawn(function()
         local s = elapsed % 60
 
         session.Text = string.format(
-            "SESSION  %02d:%02d:%02d", h, m, s
+            "SESSION %02d:%02d:%02d", h, m, s
         )
 
         task.wait(1)
@@ -496,13 +518,13 @@ task.spawn(function()
 end)
 
 --========================================================
--- MAIN PAGE: ARENAS
+-- MAIN PAGE
 --========================================================
 
 text(mainPage, "ARENA CONTROL",
     UDim2.new(1, 0, 0, 29),
     UDim2.fromOffset(3, 0),
-    Enum.Font.GothamBold, C.white
+    Enum.Font.GothamBold
 ).TextSize = 18
 
 text(mainPage, "Browse, select and manage encounters",
@@ -510,6 +532,10 @@ text(mainPage, "Browse, select and manage encounters",
     UDim2.fromOffset(4, 28),
     Enum.Font.Gotham, C.muted
 ).TextSize = 10
+
+--========================================================
+-- ARENA BROWSER
+--========================================================
 
 local arenaCard = card(mainPage,
     UDim2.new(1, -6, 0, 225),
@@ -524,7 +550,7 @@ local arenaHeader = make("Frame", {
 text(arenaHeader, "ARENA BROWSER",
     UDim2.new(0.6, 0, 1, 0),
     UDim2.fromOffset(13, 0),
-    Enum.Font.GothamBold, C.white
+    Enum.Font.GothamBold
 ).TextSize = 11
 
 local arenaCount = text(arenaHeader, "0 FOUND",
@@ -594,6 +620,7 @@ listToggle.MouseButton1Click:Connect(function()
 
     search.Visible = listExpanded
     arenaList.Visible = listExpanded
+
     listToggle.Text = listExpanded and "⌃" or "⌄"
 
     animate(arenaCard, {
@@ -605,21 +632,24 @@ listToggle.MouseButton1Click:Connect(function()
     }, 0.25)
 end)
 
+--========================================================
+-- MULTI ARENA SELECTION
+--========================================================
+
 local selectedArena = nil
+local selectedArenas = {}
+
 local arenaObjects = {}
-local usedArenas = {}
 local arenaButtons = {}
 
-local function updateArenaCount()
-    local usedCount = 0
+local function getSelectedCount()
+    local count = 0
 
-    for _ in pairs(usedArenas) do
-        usedCount += 1
+    for _ in pairs(selectedArenas) do
+        count += 1
     end
 
-    arenaCount.Text = #arenaObjects .. " FOUND"
-
-    return usedCount
+    return count
 end
 
 local function getSelectedArena()
@@ -634,31 +664,71 @@ local function getSelectedArena()
     return nil
 end
 
+local function getRoute()
+    local route = {}
+
+    for _, arena in ipairs(arenaObjects) do
+        if selectedArenas[arena.Name] then
+            table.insert(route, arena)
+        end
+    end
+
+    table.sort(route, naturalSort)
+
+    return route
+end
+
+local function updateArenaCount()
+    local total = #arenaObjects
+    local selected = getSelectedCount()
+
+    arenaCount.Text = total .. " FOUND | " .. selected .. " SELECTED"
+end
+
+--========================================================
+-- TELEPORT
+--========================================================
+
+local lastTeleport = 0
+local TP_COOLDOWN = 0.25
+
 local function teleportTo(arena)
     if not arena or not arena.Parent then
         setStatus("ARENA NOT AVAILABLE", C.red)
         return false
     end
 
+    local now = os.clock()
+
+    if now - lastTeleport < TP_COOLDOWN then
+        task.wait(TP_COOLDOWN - (now - lastTeleport))
+    end
+
+    lastTeleport = os.clock()
+
     local target = getTarget(arena)
+
     if not target then
         setStatus("INVALID ARENA", C.red)
         return false
     end
 
     local character = player.Character
+
     if not character then
         setStatus("CHARACTER NOT FOUND", C.red)
         return false
     end
 
     local root = character:FindFirstChild("HumanoidRootPart")
+
     if not root then
         setStatus("ROOT NOT FOUND", C.red)
         return false
     end
 
     local humanoid = character:FindFirstChildOfClass("Humanoid")
+
     if humanoid and humanoid.Sit then
         humanoid.Sit = false
     end
@@ -669,14 +739,15 @@ local function teleportTo(arena)
     character:PivotTo(target)
 
     setStatus("TELEPORTED: " .. arena.Name, C.green)
+
     return true
 end
 
-local function rebuildArenas(clearUsed)
-    if clearUsed then
-        table.clear(usedArenas)
-    end
+--========================================================
+-- REBUILD ARENAS
+--========================================================
 
+local function rebuildArenas(clearUsed)
     for _, child in ipairs(arenaList:GetChildren()) do
         if child:IsA("TextButton") then
             child:Destroy()
@@ -704,9 +775,10 @@ local function rebuildArenas(clearUsed)
         if arena.Name:lower():find(search.Text:lower(), 1, true) then
             visible += 1
 
-            local isSelected = selectedArena == arena.Name
+            local isSelected = selectedArenas[arena.Name] == true
 
-            local b = newButton(arenaList,
+            local b = newButton(
+                arenaList,
                 (isSelected and "◆  " or "◇  ") .. arena.Name,
                 UDim2.new(1, -4, 0, 34),
                 UDim2.new(),
@@ -723,21 +795,26 @@ local function rebuildArenas(clearUsed)
             arenaButtons[arena.Name] = b
 
             b.MouseButton1Click:Connect(function()
+                if selectedArenas[arena.Name] then
+                    selectedArenas[arena.Name] = nil
+                else
+                    selectedArenas[arena.Name] = true
+                end
+
                 selectedArena = arena.Name
+
                 rebuildArenas(false)
-                setStatus("SELECTED: " .. arena.Name, C.accent)
+
+                setStatus(
+                    "SELECTED ARENAS: " .. getSelectedCount(),
+                    C.accent
+                )
             end)
         end
     end
 
-    if visible == 0 then
-        local empty = text(arenaList, "No arenas found",
-            UDim2.new(1, 0, 0, 35),
-            UDim2.new(),
-            Enum.Font.Gotham, C.muted
-        )
-        empty.TextXAlignment = Enum.TextXAlignment.Center
-    end
+    -- No "No arenas found" message.
+    -- Empty list stays empty.
 
     updateArenaCount()
 end
@@ -745,6 +822,10 @@ end
 search:GetPropertyChangedSignal("Text"):Connect(function()
     rebuildArenas(false)
 end)
+
+--========================================================
+-- MAIN BUTTONS
+--========================================================
 
 local tpButton = newButton(mainPage, "↗  TELEPORT",
     UDim2.new(0.49, -4, 0, 43),
@@ -789,20 +870,6 @@ tpButton.MouseButton1Click:Connect(function()
     teleportTo(getSelectedArena())
 end)
 
-autoTPButton.MouseButton1Click:Connect(function()
-    Config.AutoTP = not Config.AutoTP
-
-    autoTPButton.Text = Config.AutoTP
-        and "AUTO TP: ON"
-        or "AUTO TP: OFF"
-
-    animate(autoTPButton, {
-        BackgroundColor3 = Config.AutoTP and C.green or C.card
-    })
-
-    setStatus(Config.AutoTP and "AUTO TP ENABLED" or "AUTO TP DISABLED")
-end)
-
 autoIntervalBox.FocusLost:Connect(function()
     local value = tonumber(autoIntervalBox.Text)
 
@@ -816,6 +883,146 @@ autoIntervalBox.FocusLost:Connect(function()
     autoIntervalBox.Text = tostring(value)
 end)
 
+--========================================================
+-- AUTO TP MULTI ROUTE LOOP
+--========================================================
+
+local autoTPRunning = false
+
+local function goHome()
+    local rescue = RS:FindFirstChild("Rescue")
+    local relay = rescue and rescue:FindFirstChild("Relay")
+
+    if not relay or not relay:IsA("RemoteEvent") then
+        setStatus("HOME REMOTE NOT FOUND", C.red)
+        return false
+    end
+
+    local success, err = pcall(function()
+        relay:FireServer("Home")
+    end)
+
+    if success then
+        setStatus("RETURNING HOME", C.green)
+        return true
+    end
+
+    setStatus("HOME ERROR: " .. tostring(err), C.red)
+
+    return false
+end
+
+local function stopAutoTP()
+    autoTPRunning = false
+    Config.AutoTP = false
+
+    autoTPButton.Text = "AUTO TP: OFF"
+
+    animate(autoTPButton, {
+        BackgroundColor3 = C.card
+    })
+
+    setStatus("AUTO TP STOPPED", C.muted)
+end
+
+local function startAutoTP()
+    if autoTPRunning then return end
+
+    if getSelectedCount() == 0 then
+        setStatus("SELECT ARENAS FIRST", C.yellow)
+        return
+    end
+
+    autoTPRunning = true
+    Config.AutoTP = true
+
+    autoTPButton.Text = "AUTO TP: ON"
+
+    animate(autoTPButton, {
+        BackgroundColor3 = C.green
+    })
+
+    task.spawn(function()
+        while autoTPRunning and gui.Parent do
+
+            -- Build route in ascending order
+            local route = getRoute()
+
+            if #route == 0 then
+                setStatus("SELECT ARENAS FIRST", C.yellow)
+                task.wait(1)
+                continue
+            end
+
+            -- Visit every selected arena
+            for index, arena in ipairs(route) do
+
+                if not autoTPRunning then
+                    break
+                end
+
+                -- Check that arena still exists
+                if arena.Parent and isArena(arena) then
+
+                    setStatus(
+                        "ROUTE " .. index .. "/" .. #route
+                        .. " : " .. arena.Name,
+                        C.accent
+                    )
+
+                    teleportTo(arena)
+
+                end
+
+                -- Delay between arenas
+                local elapsed = 0
+
+                while elapsed < Config.AutoTPInterval do
+                    if not autoTPRunning then
+                        break
+                    end
+
+                    local dt = task.wait(0.1)
+                    elapsed += dt
+                end
+            end
+
+            if not autoTPRunning then
+                break
+            end
+
+            -- After the final arena, return Home
+            goHome()
+
+            -- Wait before restarting route
+            local elapsed = 0
+
+            while elapsed < Config.AutoTPInterval do
+                if not autoTPRunning then
+                    break
+                end
+
+                local dt = task.wait(0.1)
+                elapsed += dt
+            end
+
+            -- Loop repeats automatically
+        end
+    end)
+end
+
+autoTPButton.MouseButton1Click:Connect(function()
+    if autoTPRunning then
+        stopAutoTP()
+    else
+        startAutoTP()
+    end
+end)
+
+--========================================================
+-- AUTO SKIP
+--========================================================
+
 skipButton.MouseButton1Click:Connect(function()
     Config.AutoSkip = not Config.AutoSkip
 
@@ -826,6 +1033,31 @@ skipButton.MouseButton1Click:Connect(function()
     animate(skipButton, {
         BackgroundColor3 = Config.AutoSkip and C.green or C.card
     })
+
+    setStatus(
+        Config.AutoSkip and "AUTO SKIP ENABLED"
+        or "AUTO SKIP DISABLED"
+    )
+end)
+
+task.spawn(function()
+    while gui.Parent do
+        if Config.AutoSkip then
+            local event = getRelay()
+
+            if event then
+                pcall(function()
+                    event:FireServer("Skip")
+                end)
+            else
+                setStatus("RELAY NOT FOUND", C.red)
+            end
+
+            task.wait(1)
+        else
+            task.wait(0.2)
+        end
+    end
 end)
 
 --========================================================
@@ -843,6 +1075,10 @@ text(playerPage, "Performance and character controls",
     UDim2.fromOffset(4, 28),
     Enum.Font.Gotham, C.muted
 ).TextSize = 10
+
+--========================================================
+-- FPS / PING
+--========================================================
 
 local performance = card(playerPage,
     UDim2.new(1, -6, 0, 95),
@@ -865,13 +1101,15 @@ local pingLabel = text(performance, "PING: -- ms",
 
 pingLabel.TextSize = 17
 
-local perfNote = text(performance, "LIVE PERFORMANCE MONITOR",
+text(performance, "LIVE PERFORMANCE MONITOR",
     UDim2.new(1, -20, 0, 20),
     UDim2.fromOffset(15, 58),
     Enum.Font.Gotham, C.muted
-)
+).TextSize = 9
 
-perfNote.TextSize = 9
+--========================================================
+-- WALK SPEED
+--========================================================
 
 local speedCard = card(playerPage,
     UDim2.new(1, -6, 0, 90),
@@ -904,8 +1142,8 @@ local speedToggle = newButton(speedCard, "APPLY: OFF",
 )
 
 local function applySpeed()
-    local hum = player.Character
-        and player.Character:FindFirstChildOfClass("Humanoid")
+    local character = player.Character
+    local hum = character and character:FindFirstChildOfClass("Humanoid")
 
     if hum and Config.SpeedEnabled then
         hum.WalkSpeed = Config.WalkSpeed
@@ -913,13 +1151,10 @@ local function applySpeed()
 end
 
 speedBox.FocusLost:Connect(function()
-    local value = tonumber(speedBox.Text)
-
-    if not value then
-        value = 16
-    end
+    local value = tonumber(speedBox.Text) or 16
 
     value = math.clamp(value, 0, 100)
+
     Config.WalkSpeed = value
     speedBox.Text = tostring(value)
 
@@ -929,15 +1164,19 @@ end)
 speedToggle.MouseButton1Click:Connect(function()
     Config.SpeedEnabled = not Config.SpeedEnabled
 
-    speedToggle.Text = Config.SpeedEnabled and "APPLY: ON" or "APPLY: OFF"
+    speedToggle.Text = Config.SpeedEnabled
+        and "APPLY: ON"
+        or "APPLY: OFF"
 
     applySpeed()
 
     if not Config.SpeedEnabled then
-        local hum = player.Character
-            and player.Character:FindFirstChildOfClass("Humanoid")
+        local character = player.Character
+        local hum = character and character:FindFirstChildOfClass("Humanoid")
 
-        if hum then hum.WalkSpeed = 16 end
+        if hum then
+            hum.WalkSpeed = 16
+        end
     end
 
     animate(speedToggle, {
@@ -949,14 +1188,26 @@ end)
 -- PLAYER TOGGLES
 --========================================================
 
-local function createToggle(parent, title, description, y, callback)
-    local f = card(parent,
-        UDim2.new(0.49, -4, 0, 65),
-        UDim2.fromOffset(3 + ((y % 2) * 0.51), 0)
-    )
+local toggleArea = make("Frame", {
+    Size = UDim2.new(1, -6, 0, 160),
+    Position = UDim2.fromOffset(3, 267),
+    BackgroundTransparency = 1,
+}, playerPage)
 
-    -- Position is assigned by caller through layout below.
-    f.Position = UDim2.new((y % 2) * 0.51, 3, 0, 0)
+make("UIGridLayout", {
+    CellSize = UDim2.new(0.5, -5, 0, 65),
+    CellPadding = UDim2.fromOffset(8, 8),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, toggleArea)
+
+local noclipActive = false
+local infiniteJumpActive = false
+
+local function createToggle(parent, title, description, callback)
+    local f = card(parent,
+        UDim2.new(1, 0, 0, 65),
+        UDim2.new()
+    )
 
     local name = text(f, title,
         UDim2.new(1, -75, 0, 24),
@@ -966,13 +1217,11 @@ local function createToggle(parent, title, description, y, callback)
 
     name.TextSize = 10
 
-    local desc = text(f, description,
+    text(f, description,
         UDim2.new(1, -75, 0, 20),
         UDim2.fromOffset(10, 30),
         Enum.Font.Gotham, C.muted
-    )
-
-    desc.TextSize = 8
+    ).TextSize = 8
 
     local b = newButton(f, "OFF",
         UDim2.fromOffset(49, 29),
@@ -983,6 +1232,7 @@ local function createToggle(parent, title, description, y, callback)
 
     b.MouseButton1Click:Connect(function()
         enabled = not enabled
+
         b.Text = enabled and "ON" or "OFF"
 
         animate(b, {
@@ -995,30 +1245,25 @@ local function createToggle(parent, title, description, y, callback)
     return f
 end
 
-local toggleArea = make("Frame", {
-    Size = UDim2.new(1, -6, 0, 160),
-    Position = UDim2.fromOffset(3, 267),
-    BackgroundTransparency = 1,
-}, playerPage)
+createToggle(
+    toggleArea,
+    "NOCLIP",
+    "Character collision",
+    function(v)
+        noclipActive = v
+        Config.Noclip = v
+    end
+).LayoutOrder = 1
 
-local toggleLayout = make("UIGridLayout", {
-    CellSize = UDim2.new(0.5, -5, 0, 65),
-    CellPadding = UDim2.fromOffset(8, 8),
-    SortOrder = Enum.SortOrder.LayoutOrder,
-}, toggleArea)
-
-local noclipActive = false
-local infiniteJumpActive = false
-
-createToggle(toggleArea, "NOCLIP", "Character collision", 0, function(v)
-    noclipActive = v
-    Config.Noclip = v
-end).LayoutOrder = 1
-
-createToggle(toggleArea, "INFINITE JUMP", "Extra jump input", 1, function(v)
-    infiniteJumpActive = v
-    Config.InfiniteJump = v
-end).LayoutOrder = 2
+createToggle(
+    toggleArea,
+    "INFINITE JUMP",
+    "Extra jump input",
+    function(v)
+        infiniteJumpActive = v
+        Config.InfiniteJump = v
+    end
+).LayoutOrder = 2
 
 --========================================================
 -- NOCLIP
@@ -1037,11 +1282,6 @@ RunService.Stepped:Connect(function()
     end
 end)
 
-player.CharacterAdded:Connect(function()
-    task.wait(0.5)
-    applySpeed()
-end)
-
 --========================================================
 -- INFINITE JUMP
 --========================================================
@@ -1055,6 +1295,11 @@ UIS.JumpRequest:Connect(function()
     if hum then
         hum:ChangeState(Enum.HumanoidStateType.Jumping)
     end
+end)
+
+player.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    applySpeed()
 end)
 
 --========================================================
@@ -1206,7 +1451,7 @@ boostButton.MouseButton1Click:Connect(function()
 end)
 
 --========================================================
--- SETTINGS PAGE
+-- SETTINGS
 --========================================================
 
 text(settingsPage, "CUSTOMIZATION",
@@ -1259,6 +1504,10 @@ end
 
 sizeButtons.Medium.BackgroundColor3 = C.accent
 
+--========================================================
+-- THEME COLORS
+--========================================================
+
 local themeCard = card(settingsPage,
     UDim2.new(1, -6, 0, 110),
     UDim2.fromOffset(3, 170)
@@ -1278,6 +1527,30 @@ local colors = {
     {"Orange", Color3.fromRGB(255, 155, 65)},
 }
 
+local function updateTheme(color)
+    Config.Accent = color
+    C.accent = color
+
+    mainStroke.Color = color
+    logo.BackgroundColor3 = color
+
+    arenaCount.TextColor3 = color
+
+    setStatus("THEME UPDATED", color)
+
+    for name, b in pairs(navButtons) do
+        if b.BackgroundColor3 == C.accent then
+            b.BackgroundColor3 = color
+        end
+    end
+
+    for name, b in pairs(arenaButtons) do
+        if selectedArenas[name] then
+            b.BackgroundColor3 = color
+        end
+    end
+end
+
 for i, item in ipairs(colors) do
     local b = newButton(themeCard, "",
         UDim2.fromOffset(38, 38),
@@ -1286,20 +1559,13 @@ for i, item in ipairs(colors) do
     )
 
     b.MouseButton1Click:Connect(function()
-        Config.Accent = item[2]
-        C.accent = item[2]
-
-        outline(main, C.accent, 0.15)
-
-        for _, navBtn in pairs(navButtons) do
-            if navBtn.BackgroundColor3 == C.accent then
-                navBtn.BackgroundColor3 = C.accent
-            end
-        end
-
-        setStatus("THEME: " .. item[1], C.accent)
+        updateTheme(item[2])
     end)
 end
+
+--========================================================
+-- ANIMATION SETTINGS
+--========================================================
 
 local animationCard = card(settingsPage,
     UDim2.new(1, -6, 0, 60),
@@ -1322,6 +1588,7 @@ animationButton.MouseButton1Click:Connect(function()
     Config.Animation = not Config.Animation
 
     animationButton.Text = Config.Animation and "ON" or "OFF"
+
     animationButton.BackgroundColor3 =
         Config.Animation and C.green or C.card
 end)
@@ -1344,7 +1611,7 @@ text(controlsCard, "RightShift - Show / Hide menu",
 ).TextSize = 10
 
 --========================================================
--- FPS AND PING MONITOR
+-- FPS / PING MONITOR
 --========================================================
 
 local frameCount = 0
@@ -1373,51 +1640,7 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 --========================================================
--- AUTO TP
---========================================================
-
-task.spawn(function()
-    while gui.Parent do
-        if Config.AutoTP then
-            local arena = getSelectedArena()
-
-            if arena then
-                teleportTo(arena)
-            else
-                setStatus("SELECT AN ARENA", C.yellow)
-            end
-
-            task.wait(Config.AutoTPInterval)
-        else
-            task.wait(0.2)
-        end
-    end
-end)
-
---========================================================
--- AUTO SKIP
---========================================================
-
-task.spawn(function()
-    while gui.Parent do
-        if Config.AutoSkip then
-            local event = getRelay()
-
-            if event then
-                pcall(function()
-                    event:FireServer("Skip")
-                end)
-            else
-                setStatus("RELAY NOT FOUND", C.red)
-            end
-        end
-
-        task.wait(Config.AutoSkip and 1 or 0.2)
-    end
-end)
-
---========================================================
--- AUTOMATIC REFRESH
+-- AUTOMATIC ARENA REFRESH
 --========================================================
 
 task.spawn(function()
@@ -1442,6 +1665,7 @@ local orb = newButton(gui, "X",
 
 orb.Visible = false
 orb.TextSize = 19
+
 round(orb, 30)
 outline(orb, C.white, 0.4)
 
@@ -1479,11 +1703,12 @@ header.InputBegan:Connect(function(input)
     end
 end)
 
-UserInputService.InputChanged:Connect(function(input)
+UIS.InputChanged:Connect(function(input)
     if dragging and (
         input.UserInputType == Enum.UserInputType.MouseMovement
         or input.UserInputType == Enum.UserInputType.Touch
     ) then
+
         local delta = input.Position - dragStart
 
         main.Position = UDim2.new(
@@ -1513,13 +1738,14 @@ UIS.InputBegan:Connect(function(input, processed)
 end)
 
 --========================================================
--- CLEANUP / INIT
+-- INITIALIZATION
 --========================================================
 
 switchTab("Main")
-rebuildArenas(true)
+rebuildArenas(false)
 
 print("================================")
 print(" ENCOUNTERS X v" .. VERSION)
-print(" CONTROL CENTER INITIALIZED")
+print(" MULTI ARENA ROUTE ENABLED")
+print(" AUTO TP LOOP READY")
 print("================================")
