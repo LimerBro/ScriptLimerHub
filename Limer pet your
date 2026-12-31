@@ -1,0 +1,1525 @@
+
+--========================================================
+-- ENCOUNTERS X | ULTIMATE CONTROL CENTER v3.0
+-- LocalScript
+--========================================================
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local START_TIME = os.clock()
+local VERSION = "3.0.0"
+
+local FOLDER = "MyEncounters"
+local TARGET = "Clasp"
+
+--========================================================
+-- CONFIG
+--========================================================
+
+local Config = {
+    Accent = Color3.fromRGB(140, 90, 255),
+    Background = Color3.fromRGB(12, 14, 23),
+
+    WindowSize = "Medium",
+    Animation = true,
+
+    AutoSkip = false,
+    AutoTP = false,
+    AutoTPInterval = 1,
+
+    WalkSpeed = 16,
+    SpeedEnabled = false,
+
+    Noclip = false,
+    InfiniteJump = false,
+    FPSBoost = false,
+}
+
+local Sizes = {
+    Small = UDim2.fromOffset(650, 460),
+    Medium = UDim2.fromOffset(780, 560),
+    Large = UDim2.fromOffset(920, 660),
+}
+
+local C = {
+    bg = Color3.fromRGB(13, 15, 25),
+    sidebar = Color3.fromRGB(18, 20, 32),
+    panel = Color3.fromRGB(25, 28, 43),
+    card = Color3.fromRGB(32, 36, 54),
+    hover = Color3.fromRGB(43, 47, 69),
+
+    accent = Config.Accent,
+    blue = Color3.fromRGB(55, 175, 255),
+    green = Color3.fromRGB(48, 210, 140),
+    red = Color3.fromRGB(240, 75, 95),
+    yellow = Color3.fromRGB(255, 190, 75),
+
+    white = Color3.fromRGB(240, 243, 255),
+    muted = Color3.fromRGB(140, 150, 175),
+    border = Color3.fromRGB(55, 60, 82),
+}
+
+--========================================================
+-- HELPERS
+--========================================================
+
+local function make(class, props, parent)
+    local obj = Instance.new(class)
+
+    for k, v in pairs(props or {}) do
+        obj[k] = v
+    end
+
+    obj.Parent = parent
+    return obj
+end
+
+local function round(obj, radius)
+    make("UICorner", {
+        CornerRadius = UDim.new(0, radius or 10)
+    }, obj)
+end
+
+local function outline(obj, color, transparency)
+    make("UIStroke", {
+        Color = color or C.border,
+        Thickness = 1,
+        Transparency = transparency or 0,
+    }, obj)
+end
+
+local function animate(obj, props, duration)
+    if not Config.Animation then
+        for k, v in pairs(props) do
+            obj[k] = v
+        end
+        return
+    end
+
+    local t = TweenService:Create(
+        obj,
+        TweenInfo.new(
+            duration or 0.22,
+            Enum.EasingStyle.Quart,
+            Enum.EasingDirection.Out
+        ),
+        props
+    )
+
+    t:Play()
+    return t
+end
+
+local function text(parent, value, size, pos, font, color)
+    return make("TextLabel", {
+        Size = size,
+        Position = pos,
+        BackgroundTransparency = 1,
+        Text = value,
+        Font = font or Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = color or C.white,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+    }, parent)
+end
+
+local function newButton(parent, value, size, pos, color)
+    local b = make("TextButton", {
+        Size = size,
+        Position = pos,
+        BackgroundColor3 = color or C.card,
+        BorderSizePixel = 0,
+        Text = value,
+        TextColor3 = C.white,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        AutoButtonColor = false,
+    }, parent)
+
+    round(b, 9)
+
+    b.MouseEnter:Connect(function()
+        animate(b, {BackgroundColor3 = C.hover}, 0.12)
+    end)
+
+    b.MouseLeave:Connect(function()
+        if b.Parent then
+            animate(b, {
+                BackgroundColor3 = color or C.card
+            }, 0.12)
+        end
+    end)
+
+    return b
+end
+
+local function card(parent, size, pos)
+    local f = make("Frame", {
+        Size = size,
+        Position = pos,
+        BackgroundColor3 = C.panel,
+        BorderSizePixel = 0,
+    }, parent)
+
+    round(f, 12)
+    outline(f, C.border, 0.55)
+
+    return f
+end
+
+local function getRelay()
+    local rescue = RS:FindFirstChild("Rescue")
+    local relay = rescue and rescue:FindFirstChild("Relay")
+
+    if relay and relay:IsA("RemoteEvent") then
+        return relay
+    end
+
+    return nil
+end
+
+local function getTarget(arena)
+    local cage = arena:FindFirstChild("Cage")
+    local clasp = cage and cage:FindFirstChild(TARGET)
+
+    if not clasp then return nil end
+
+    if clasp:IsA("BasePart") then
+        return clasp.CFrame + Vector3.new(0, 4, 0)
+    elseif clasp:IsA("Model") then
+        return clasp:GetPivot() + Vector3.new(0, 4, 0)
+    end
+
+    return nil
+end
+
+local function isArena(obj)
+    local cage = obj:FindFirstChild("Cage")
+    return cage and cage:FindFirstChild(TARGET) ~= nil
+end
+
+local function naturalSort(a, b)
+    local pa, na = a.Name:match("^(.-)(%d+)$")
+    local pb, nb = b.Name:match("^(.-)(%d+)$")
+
+    if na and nb and pa == pb then
+        return tonumber(na) < tonumber(nb)
+    end
+
+    return a.Name:lower() < b.Name:lower()
+end
+
+--========================================================
+-- CLEAN OLD GUI
+--========================================================
+
+local old = playerGui:FindFirstChild("EncountersMenuGui")
+if old then old:Destroy() end
+
+--========================================================
+-- ROOT
+--========================================================
+
+local gui = make("ScreenGui", {
+    Name = "EncountersMenuGui",
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
+
+local main = make("Frame", {
+    Size = Sizes.Medium,
+    Position = UDim2.new(0.5, -390, 0.5, -280),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+    Active = true,
+    ClipsDescendants = true,
+}, gui)
+
+round(main, 16)
+outline(main, C.accent, 0.15)
+
+--========================================================
+-- HEADER
+--========================================================
+
+local header = make("Frame", {
+    Size = UDim2.new(1, 0, 0, 62),
+    BackgroundColor3 = C.sidebar,
+    BorderSizePixel = 0,
+}, main)
+
+local logo = make("Frame", {
+    Size = UDim2.fromOffset(39, 39),
+    Position = UDim2.fromOffset(13, 11),
+    BackgroundColor3 = C.accent,
+    BorderSizePixel = 0,
+}, header)
+
+round(logo, 11)
+
+text(logo, "X", UDim2.fromScale(1, 1),
+    UDim2.new(), Enum.Font.GothamBlack, C.white
+).TextXAlignment = Enum.TextXAlignment.Center
+
+text(header, "ENCOUNTERS X",
+    UDim2.new(0, 200, 0, 25),
+    UDim2.fromOffset(60, 7),
+    Enum.Font.GothamBold, C.white
+).TextSize = 16
+
+text(header, "ULTIMATE CONTROL CENTER",
+    UDim2.new(0, 220, 0, 17),
+    UDim2.fromOffset(61, 32),
+    Enum.Font.Gotham, C.muted
+).TextSize = 9
+
+local online = make("Frame", {
+    Size = UDim2.fromOffset(8, 8),
+    Position = UDim2.new(1, -148, 0, 27),
+    BackgroundColor3 = C.green,
+    BorderSizePixel = 0,
+}, header)
+
+round(online, 10)
+
+text(header, "SYSTEM ONLINE",
+    UDim2.fromOffset(105, 25),
+    UDim2.new(1, -135, 0, 18),
+    Enum.Font.GothamBold, C.green
+).TextSize = 9
+
+local minimize = newButton(header, "−",
+    UDim2.fromOffset(32, 32),
+    UDim2.new(1, -42, 0, 15)
+)
+
+--========================================================
+-- SIDEBAR
+--========================================================
+
+local sidebar = make("Frame", {
+    Size = UDim2.new(0, 165, 1, -92),
+    Position = UDim2.fromOffset(0, 62),
+    BackgroundColor3 = C.sidebar,
+    BorderSizePixel = 0,
+}, main)
+
+text(sidebar, "MAIN NAVIGATION",
+    UDim2.new(1, -20, 0, 25),
+    UDim2.fromOffset(13, 12),
+    Enum.Font.GothamBold, C.muted
+).TextSize = 9
+
+local nav = make("Frame", {
+    Size = UDim2.new(1, -16, 0, 160),
+    Position = UDim2.fromOffset(8, 42),
+    BackgroundTransparency = 1,
+}, sidebar)
+
+make("UIListLayout", {
+    Padding = UDim.new(0, 8),
+}, nav)
+
+local pages = {}
+local navButtons = {}
+
+local content = make("Frame", {
+    Size = UDim2.new(1, -181, 1, -105),
+    Position = UDim2.fromOffset(173, 72),
+    BackgroundTransparency = 1,
+}, main)
+
+local footer = make("Frame", {
+    Size = UDim2.new(1, -165, 0, 30),
+    Position = UDim2.new(0, 165, 1, -30),
+    BackgroundColor3 = C.sidebar,
+    BorderSizePixel = 0,
+}, main)
+
+local statusText = text(footer, "● READY",
+    UDim2.new(0.65, -12, 1, 0),
+    UDim2.fromOffset(12, 0),
+    Enum.Font.Gotham, C.muted
+)
+statusText.TextSize = 9
+
+text(footer, "ENCOUNTERS X  /  v" .. VERSION,
+    UDim2.new(0.35, -10, 1, 0),
+    UDim2.new(0.65, 0, 0, 0),
+    Enum.Font.GothamBold, C.accent
+).TextSize = 9
+
+local function setStatus(value, color)
+    statusText.Text = "● " .. value
+    statusText.TextColor3 = color or C.muted
+end
+
+local function createPage(name)
+    local p = make("Frame", {
+        Name = name,
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Visible = false,
+    }, content)
+
+    pages[name] = p
+    return p
+end
+
+local mainPage = createPage("Main")
+local playerPage = createPage("Player")
+local settingsPage = createPage("Settings")
+
+local function switchTab(name)
+    for key, page in pairs(pages) do
+        page.Visible = key == name
+    end
+
+    for key, b in pairs(navButtons) do
+        local active = key == name
+
+        animate(b, {
+            BackgroundColor3 = active and C.accent or C.sidebar,
+            TextColor3 = active and C.white or C.muted,
+        }, 0.18)
+    end
+end
+
+for _, item in ipairs({
+    {"Main", "◆   MAIN"},
+    {"Player", "◈   PLAYER"},
+    {"Settings", "⚙   SETTINGS"},
+}) do
+    local name = item[1]
+
+    local b = newButton(nav, item[2],
+        UDim2.new(1, 0, 0, 42),
+        UDim2.new(), C.sidebar
+    )
+
+    b.TextXAlignment = Enum.TextXAlignment.Left
+
+    make("UIPadding", {
+        PaddingLeft = UDim.new(0, 12)
+    }, b)
+
+    navButtons[name] = b
+
+    b.MouseButton1Click:Connect(function()
+        switchTab(name)
+    end)
+end
+
+--========================================================
+-- PLAYER PROFILE
+--========================================================
+
+local profile = card(sidebar,
+    UDim2.new(1, -16, 0, 125),
+    UDim2.new(0, 8, 1, -137)
+)
+
+text(profile, "PLAYER PROFILE",
+    UDim2.new(1, -12, 0, 19),
+    UDim2.fromOffset(9, 5),
+    Enum.Font.GothamBold, C.muted
+).TextSize = 9
+
+local avatar = make("ImageLabel", {
+    Size = UDim2.fromOffset(40, 40),
+    Position = UDim2.fromOffset(9, 29),
+    BackgroundColor3 = C.card,
+    BorderSizePixel = 0,
+    Image = "",
+}, profile)
+
+round(avatar, 20)
+
+task.spawn(function()
+    local ok, image = pcall(function()
+        return Players:GetUserThumbnailAsync(
+            player.UserId,
+            Enum.ThumbnailType.HeadShot,
+            Enum.ThumbnailSize.Size100x100
+        )
+    end)
+
+    if ok and avatar.Parent then
+        avatar.Image = image
+    end
+end)
+
+text(profile, player.DisplayName,
+    UDim2.new(1, -62, 0, 22),
+    UDim2.fromOffset(56, 29),
+    Enum.Font.GothamBold, C.white
+).TextSize = 11
+
+text(profile, "@" .. player.Name,
+    UDim2.new(1, -62, 0, 17),
+    UDim2.fromOffset(56, 49),
+    Enum.Font.Gotham, C.muted
+).TextSize = 9
+
+local session = text(profile, "SESSION  00:00:00",
+    UDim2.new(1, -12, 0, 19),
+    UDim2.fromOffset(9, 82),
+    Enum.Font.GothamBold, C.accent
+)
+
+session.TextSize = 9
+
+task.spawn(function()
+    while gui.Parent do
+        local elapsed = math.floor(os.clock() - START_TIME)
+
+        local h = math.floor(elapsed / 3600)
+        local m = math.floor(elapsed % 3600 / 60)
+        local s = elapsed % 60
+
+        session.Text = string.format(
+            "SESSION  %02d:%02d:%02d", h, m, s
+        )
+
+        task.wait(1)
+    end
+end)
+
+--========================================================
+-- MAIN PAGE: ARENAS
+--========================================================
+
+text(mainPage, "ARENA CONTROL",
+    UDim2.new(1, 0, 0, 29),
+    UDim2.fromOffset(3, 0),
+    Enum.Font.GothamBold, C.white
+).TextSize = 18
+
+text(mainPage, "Browse, select and manage encounters",
+    UDim2.new(1, 0, 0, 20),
+    UDim2.fromOffset(4, 28),
+    Enum.Font.Gotham, C.muted
+).TextSize = 10
+
+local arenaCard = card(mainPage,
+    UDim2.new(1, -6, 0, 225),
+    UDim2.fromOffset(3, 56)
+)
+
+local arenaHeader = make("Frame", {
+    Size = UDim2.new(1, 0, 0, 42),
+    BackgroundTransparency = 1,
+}, arenaCard)
+
+text(arenaHeader, "ARENA BROWSER",
+    UDim2.new(0.6, 0, 1, 0),
+    UDim2.fromOffset(13, 0),
+    Enum.Font.GothamBold, C.white
+).TextSize = 11
+
+local arenaCount = text(arenaHeader, "0 FOUND",
+    UDim2.new(0, 100, 1, 0),
+    UDim2.new(1, -125, 0, 0),
+    Enum.Font.GothamBold, C.accent
+)
+
+arenaCount.TextXAlignment = Enum.TextXAlignment.Right
+arenaCount.TextSize = 9
+
+local listToggle = newButton(arenaHeader, "⌃",
+    UDim2.fromOffset(30, 28),
+    UDim2.new(1, -38, 0, 7)
+)
+
+local search = make("TextBox", {
+    Size = UDim2.new(1, -20, 0, 34),
+    Position = UDim2.fromOffset(10, 43),
+    BackgroundColor3 = C.card,
+    Text = "",
+    PlaceholderText = "Search arena...",
+    PlaceholderColor3 = C.muted,
+    TextColor3 = C.white,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    ClearTextOnFocus = false,
+    BorderSizePixel = 0,
+}, arenaCard)
+
+round(search, 8)
+
+local arenaList = make("ScrollingFrame", {
+    Size = UDim2.new(1, -20, 0, 132),
+    Position = UDim2.fromOffset(10, 84),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 4,
+    ScrollBarImageColor3 = C.accent,
+    CanvasSize = UDim2.new(),
+}, arenaCard)
+
+round(arenaList, 8)
+
+local arenaLayout = make("UIListLayout", {
+    Padding = UDim.new(0, 5),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, arenaList)
+
+make("UIPadding", {
+    PaddingTop = UDim.new(0, 6),
+    PaddingBottom = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 6),
+    PaddingRight = UDim.new(0, 6),
+}, arenaList)
+
+arenaLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    arenaList.CanvasSize = UDim2.fromOffset(
+        0, arenaLayout.AbsoluteContentSize.Y + 12
+    )
+end)
+
+local listExpanded = true
+
+listToggle.MouseButton1Click:Connect(function()
+    listExpanded = not listExpanded
+
+    search.Visible = listExpanded
+    arenaList.Visible = listExpanded
+    listToggle.Text = listExpanded and "⌃" or "⌄"
+
+    animate(arenaCard, {
+        Size = UDim2.new(
+            1, -6,
+            0,
+            listExpanded and 225 or 42
+        )
+    }, 0.25)
+end)
+
+local selectedArena = nil
+local arenaObjects = {}
+local usedArenas = {}
+local arenaButtons = {}
+
+local function updateArenaCount()
+    local usedCount = 0
+
+    for _ in pairs(usedArenas) do
+        usedCount += 1
+    end
+
+    arenaCount.Text = #arenaObjects .. " FOUND"
+
+    return usedCount
+end
+
+local function getSelectedArena()
+    if not selectedArena then return nil end
+
+    for _, arena in ipairs(arenaObjects) do
+        if arena.Name == selectedArena then
+            return arena
+        end
+    end
+
+    return nil
+end
+
+local function teleportTo(arena)
+    if not arena or not arena.Parent then
+        setStatus("ARENA NOT AVAILABLE", C.red)
+        return false
+    end
+
+    local target = getTarget(arena)
+    if not target then
+        setStatus("INVALID ARENA", C.red)
+        return false
+    end
+
+    local character = player.Character
+    if not character then
+        setStatus("CHARACTER NOT FOUND", C.red)
+        return false
+    end
+
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not root then
+        setStatus("ROOT NOT FOUND", C.red)
+        return false
+    end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid and humanoid.Sit then
+        humanoid.Sit = false
+    end
+
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+
+    character:PivotTo(target)
+
+    setStatus("TELEPORTED: " .. arena.Name, C.green)
+    return true
+end
+
+local function rebuildArenas(clearUsed)
+    if clearUsed then
+        table.clear(usedArenas)
+    end
+
+    for _, child in ipairs(arenaList:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    table.clear(arenaObjects)
+    table.clear(arenaButtons)
+
+    local folder = workspace:FindFirstChild(FOLDER)
+
+    if folder then
+        for _, obj in ipairs(folder:GetChildren()) do
+            if isArena(obj) then
+                table.insert(arenaObjects, obj)
+            end
+        end
+    end
+
+    table.sort(arenaObjects, naturalSort)
+
+    local visible = 0
+
+    for index, arena in ipairs(arenaObjects) do
+        if arena.Name:lower():find(search.Text:lower(), 1, true) then
+            visible += 1
+
+            local isSelected = selectedArena == arena.Name
+
+            local b = newButton(arenaList,
+                (isSelected and "◆  " or "◇  ") .. arena.Name,
+                UDim2.new(1, -4, 0, 34),
+                UDim2.new(),
+                isSelected and C.accent or C.card
+            )
+
+            b.LayoutOrder = index
+            b.TextXAlignment = Enum.TextXAlignment.Left
+
+            make("UIPadding", {
+                PaddingLeft = UDim.new(0, 10)
+            }, b)
+
+            arenaButtons[arena.Name] = b
+
+            b.MouseButton1Click:Connect(function()
+                selectedArena = arena.Name
+                rebuildArenas(false)
+                setStatus("SELECTED: " .. arena.Name, C.accent)
+            end)
+        end
+    end
+
+    if visible == 0 then
+        local empty = text(arenaList, "No arenas found",
+            UDim2.new(1, 0, 0, 35),
+            UDim2.new(),
+            Enum.Font.Gotham, C.muted
+        )
+        empty.TextXAlignment = Enum.TextXAlignment.Center
+    end
+
+    updateArenaCount()
+end
+
+search:GetPropertyChangedSignal("Text"):Connect(function()
+    rebuildArenas(false)
+end)
+
+local tpButton = newButton(mainPage, "↗  TELEPORT",
+    UDim2.new(0.49, -4, 0, 43),
+    UDim2.fromOffset(3, 290),
+    C.accent
+)
+
+local autoTPButton = newButton(mainPage, "AUTO TP: OFF",
+    UDim2.new(0.49, -4, 0, 43),
+    UDim2.new(0.51, 1, 0, 290),
+    C.card
+)
+
+local autoIntervalBox = make("TextBox", {
+    Size = UDim2.new(0, 110, 0, 35),
+    Position = UDim2.fromOffset(3, 343),
+    BackgroundColor3 = C.card,
+    Text = "1",
+    PlaceholderText = "0.5 - 5",
+    TextColor3 = C.white,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    ClearTextOnFocus = false,
+    BorderSizePixel = 0,
+}, mainPage)
+
+round(autoIntervalBox, 8)
+
+text(mainPage, "AUTO TP INTERVAL (SECONDS)",
+    UDim2.new(1, -125, 0, 35),
+    UDim2.fromOffset(123, 343),
+    Enum.Font.Gotham, C.muted
+).TextSize = 9
+
+local skipButton = newButton(mainPage, "AUTO SKIP: OFF",
+    UDim2.new(1, -6, 0, 39),
+    UDim2.fromOffset(3, 390),
+    C.card
+)
+
+tpButton.MouseButton1Click:Connect(function()
+    teleportTo(getSelectedArena())
+end)
+
+autoTPButton.MouseButton1Click:Connect(function()
+    Config.AutoTP = not Config.AutoTP
+
+    autoTPButton.Text = Config.AutoTP
+        and "AUTO TP: ON"
+        or "AUTO TP: OFF"
+
+    animate(autoTPButton, {
+        BackgroundColor3 = Config.AutoTP and C.green or C.card
+    })
+
+    setStatus(Config.AutoTP and "AUTO TP ENABLED" or "AUTO TP DISABLED")
+end)
+
+autoIntervalBox.FocusLost:Connect(function()
+    local value = tonumber(autoIntervalBox.Text)
+
+    if not value then
+        value = 1
+    end
+
+    value = math.clamp(value, 0.5, 5)
+
+    Config.AutoTPInterval = value
+    autoIntervalBox.Text = tostring(value)
+end)
+
+skipButton.MouseButton1Click:Connect(function()
+    Config.AutoSkip = not Config.AutoSkip
+
+    skipButton.Text = Config.AutoSkip
+        and "AUTO SKIP: ON"
+        or "AUTO SKIP: OFF"
+
+    animate(skipButton, {
+        BackgroundColor3 = Config.AutoSkip and C.green or C.card
+    })
+end)
+
+--========================================================
+-- PLAYER PAGE
+--========================================================
+
+text(playerPage, "PLAYER CONTROL",
+    UDim2.new(1, 0, 0, 29),
+    UDim2.fromOffset(3, 0),
+    Enum.Font.GothamBold
+).TextSize = 18
+
+text(playerPage, "Performance and character controls",
+    UDim2.new(1, 0, 0, 20),
+    UDim2.fromOffset(4, 28),
+    Enum.Font.Gotham, C.muted
+).TextSize = 10
+
+local performance = card(playerPage,
+    UDim2.new(1, -6, 0, 95),
+    UDim2.fromOffset(3, 56)
+)
+
+local fpsLabel = text(performance, "FPS: --",
+    UDim2.new(0.5, -15, 0, 35),
+    UDim2.fromOffset(15, 10),
+    Enum.Font.GothamBold, C.green
+)
+
+fpsLabel.TextSize = 17
+
+local pingLabel = text(performance, "PING: -- ms",
+    UDim2.new(0.5, -15, 0, 35),
+    UDim2.new(0.5, 5, 0, 10),
+    Enum.Font.GothamBold, C.blue
+)
+
+pingLabel.TextSize = 17
+
+local perfNote = text(performance, "LIVE PERFORMANCE MONITOR",
+    UDim2.new(1, -20, 0, 20),
+    UDim2.fromOffset(15, 58),
+    Enum.Font.Gotham, C.muted
+)
+
+perfNote.TextSize = 9
+
+local speedCard = card(playerPage,
+    UDim2.new(1, -6, 0, 90),
+    UDim2.fromOffset(3, 162)
+)
+
+text(speedCard, "WALK SPEED",
+    UDim2.new(0.6, 0, 0, 25),
+    UDim2.fromOffset(13, 6),
+    Enum.Font.GothamBold
+).TextSize = 11
+
+local speedBox = make("TextBox", {
+    Size = UDim2.fromOffset(100, 35),
+    Position = UDim2.new(1, -113, 0, 8),
+    BackgroundColor3 = C.card,
+    Text = "16",
+    TextColor3 = C.white,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    ClearTextOnFocus = false,
+    BorderSizePixel = 0,
+}, speedCard)
+
+round(speedBox, 8)
+
+local speedToggle = newButton(speedCard, "APPLY: OFF",
+    UDim2.new(1, -26, 0, 30),
+    UDim2.fromOffset(13, 50)
+)
+
+local function applySpeed()
+    local hum = player.Character
+        and player.Character:FindFirstChildOfClass("Humanoid")
+
+    if hum and Config.SpeedEnabled then
+        hum.WalkSpeed = Config.WalkSpeed
+    end
+end
+
+speedBox.FocusLost:Connect(function()
+    local value = tonumber(speedBox.Text)
+
+    if not value then
+        value = 16
+    end
+
+    value = math.clamp(value, 0, 100)
+    Config.WalkSpeed = value
+    speedBox.Text = tostring(value)
+
+    applySpeed()
+end)
+
+speedToggle.MouseButton1Click:Connect(function()
+    Config.SpeedEnabled = not Config.SpeedEnabled
+
+    speedToggle.Text = Config.SpeedEnabled and "APPLY: ON" or "APPLY: OFF"
+
+    applySpeed()
+
+    if not Config.SpeedEnabled then
+        local hum = player.Character
+            and player.Character:FindFirstChildOfClass("Humanoid")
+
+        if hum then hum.WalkSpeed = 16 end
+    end
+
+    animate(speedToggle, {
+        BackgroundColor3 = Config.SpeedEnabled and C.green or C.card
+    })
+end)
+
+--========================================================
+-- PLAYER TOGGLES
+--========================================================
+
+local function createToggle(parent, title, description, y, callback)
+    local f = card(parent,
+        UDim2.new(0.49, -4, 0, 65),
+        UDim2.fromOffset(3 + ((y % 2) * 0.51), 0)
+    )
+
+    -- Position is assigned by caller through layout below.
+    f.Position = UDim2.new((y % 2) * 0.51, 3, 0, 0)
+
+    local name = text(f, title,
+        UDim2.new(1, -75, 0, 24),
+        UDim2.fromOffset(10, 5),
+        Enum.Font.GothamBold
+    )
+
+    name.TextSize = 10
+
+    local desc = text(f, description,
+        UDim2.new(1, -75, 0, 20),
+        UDim2.fromOffset(10, 30),
+        Enum.Font.Gotham, C.muted
+    )
+
+    desc.TextSize = 8
+
+    local b = newButton(f, "OFF",
+        UDim2.fromOffset(49, 29),
+        UDim2.new(1, -57, 0.5, -14)
+    )
+
+    local enabled = false
+
+    b.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        b.Text = enabled and "ON" or "OFF"
+
+        animate(b, {
+            BackgroundColor3 = enabled and C.green or C.card
+        })
+
+        callback(enabled)
+    end)
+
+    return f
+end
+
+local toggleArea = make("Frame", {
+    Size = UDim2.new(1, -6, 0, 160),
+    Position = UDim2.fromOffset(3, 267),
+    BackgroundTransparency = 1,
+}, playerPage)
+
+local toggleLayout = make("UIGridLayout", {
+    CellSize = UDim2.new(0.5, -5, 0, 65),
+    CellPadding = UDim2.fromOffset(8, 8),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, toggleArea)
+
+local noclipActive = false
+local infiniteJumpActive = false
+
+createToggle(toggleArea, "NOCLIP", "Character collision", 0, function(v)
+    noclipActive = v
+    Config.Noclip = v
+end).LayoutOrder = 1
+
+createToggle(toggleArea, "INFINITE JUMP", "Extra jump input", 1, function(v)
+    infiniteJumpActive = v
+    Config.InfiniteJump = v
+end).LayoutOrder = 2
+
+--========================================================
+-- NOCLIP
+--========================================================
+
+RunService.Stepped:Connect(function()
+    if not noclipActive then return end
+
+    local character = player.Character
+    if not character then return end
+
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.CanCollide = false
+        end
+    end
+end)
+
+player.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    applySpeed()
+end)
+
+--========================================================
+-- INFINITE JUMP
+--========================================================
+
+UIS.JumpRequest:Connect(function()
+    if not infiniteJumpActive then return end
+
+    local character = player.Character
+    local hum = character and character:FindFirstChildOfClass("Humanoid")
+
+    if hum then
+        hum:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end)
+
+--========================================================
+-- FPS BOOST
+--========================================================
+
+local savedProperties = {}
+local savedEffects = {}
+local savedLighting = nil
+
+local function saveProperty(obj, property)
+    if not savedProperties[obj] then
+        savedProperties[obj] = {}
+    end
+
+    if savedProperties[obj][property] == nil then
+        local ok, value = pcall(function()
+            return obj[property]
+        end)
+
+        if ok then
+            savedProperties[obj][property] = value
+        end
+    end
+end
+
+local function restoreBoost()
+    for obj, properties in pairs(savedProperties) do
+        if obj and obj.Parent then
+            for property, value in pairs(properties) do
+                pcall(function()
+                    obj[property] = value
+                end)
+            end
+        end
+    end
+
+    for obj, enabled in pairs(savedEffects) do
+        if obj and obj.Parent then
+            pcall(function()
+                obj.Enabled = enabled
+            end)
+        end
+    end
+
+    if savedLighting then
+        for property, value in pairs(savedLighting) do
+            pcall(function()
+                Lighting[property] = value
+            end)
+        end
+    end
+
+    table.clear(savedProperties)
+    table.clear(savedEffects)
+    savedLighting = nil
+end
+
+local function enableBoost()
+    savedLighting = {}
+
+    for _, property in ipairs({
+        "GlobalShadows",
+        "FogEnd",
+        "Brightness",
+        "EnvironmentDiffuseScale",
+        "EnvironmentSpecularScale",
+    }) do
+        local ok, value = pcall(function()
+            return Lighting[property]
+        end)
+
+        if ok then
+            savedLighting[property] = value
+        end
+    end
+
+    pcall(function()
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 100000
+        Lighting.EnvironmentDiffuseScale = 0
+        Lighting.EnvironmentSpecularScale = 0
+    end)
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("ParticleEmitter")
+            or obj:IsA("Trail")
+            or obj:IsA("Beam")
+            or obj:IsA("Smoke")
+            or obj:IsA("Fire")
+            or obj:IsA("Sparkles")
+            or obj:IsA("Highlight") then
+
+            savedEffects[obj] = obj.Enabled
+
+            pcall(function()
+                obj.Enabled = false
+            end)
+
+        elseif obj:IsA("BasePart") then
+            saveProperty(obj, "Material")
+            saveProperty(obj, "Reflectance")
+
+            pcall(function()
+                obj.Material = Enum.Material.SmoothPlastic
+                obj.Reflectance = 0
+            end)
+
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            saveProperty(obj, "Transparency")
+
+            pcall(function()
+                obj.Transparency = 1
+            end)
+        end
+    end
+end
+
+local fpsCard = card(playerPage,
+    UDim2.new(1, -6, 0, 48),
+    UDim2.new(0, 3, 1, -57)
+)
+
+text(fpsCard, "FPS BOOST",
+    UDim2.new(0.65, 0, 1, 0),
+    UDim2.fromOffset(12, 0),
+    Enum.Font.GothamBold
+).TextSize = 11
+
+local boostButton = newButton(fpsCard, "OFF",
+    UDim2.fromOffset(65, 30),
+    UDim2.new(1, -77, 0.5, -15)
+)
+
+boostButton.MouseButton1Click:Connect(function()
+    Config.FPSBoost = not Config.FPSBoost
+
+    if Config.FPSBoost then
+        enableBoost()
+    else
+        restoreBoost()
+    end
+
+    boostButton.Text = Config.FPSBoost and "ON" or "OFF"
+
+    animate(boostButton, {
+        BackgroundColor3 = Config.FPSBoost and C.green or C.card
+    })
+end)
+
+--========================================================
+-- SETTINGS PAGE
+--========================================================
+
+text(settingsPage, "CUSTOMIZATION",
+    UDim2.new(1, 0, 0, 30),
+    UDim2.fromOffset(3, 0),
+    Enum.Font.GothamBold
+).TextSize = 18
+
+text(settingsPage, "Make the interface yours",
+    UDim2.new(1, 0, 0, 20),
+    UDim2.fromOffset(4, 28),
+    Enum.Font.Gotham, C.muted
+).TextSize = 10
+
+local sizeCard = card(settingsPage,
+    UDim2.new(1, -6, 0, 100),
+    UDim2.fromOffset(3, 58)
+)
+
+text(sizeCard, "WINDOW SIZE",
+    UDim2.new(1, -20, 0, 25),
+    UDim2.fromOffset(12, 5),
+    Enum.Font.GothamBold
+).TextSize = 11
+
+local sizeButtons = {}
+
+for i, name in ipairs({"Small", "Medium", "Large"}) do
+    local b = newButton(sizeCard, name,
+        UDim2.new(1/3, -10, 0, 39),
+        UDim2.new((i-1)/3, 7, 0, 44)
+    )
+
+    sizeButtons[name] = b
+
+    b.MouseButton1Click:Connect(function()
+        Config.WindowSize = name
+
+        for key, other in pairs(sizeButtons) do
+            animate(other, {
+                BackgroundColor3 = key == name and C.accent or C.card
+            })
+        end
+
+        animate(main, {
+            Size = Sizes[name]
+        }, 0.3)
+    end)
+end
+
+sizeButtons.Medium.BackgroundColor3 = C.accent
+
+local themeCard = card(settingsPage,
+    UDim2.new(1, -6, 0, 110),
+    UDim2.fromOffset(3, 170)
+)
+
+text(themeCard, "ACCENT COLOR",
+    UDim2.new(1, -20, 0, 25),
+    UDim2.fromOffset(12, 5),
+    Enum.Font.GothamBold
+).TextSize = 11
+
+local colors = {
+    {"Purple", Color3.fromRGB(140, 90, 255)},
+    {"Blue", Color3.fromRGB(55, 175, 255)},
+    {"Red", Color3.fromRGB(240, 75, 95)},
+    {"Green", Color3.fromRGB(48, 210, 140)},
+    {"Orange", Color3.fromRGB(255, 155, 65)},
+}
+
+for i, item in ipairs(colors) do
+    local b = newButton(themeCard, "",
+        UDim2.fromOffset(38, 38),
+        UDim2.new(0, 12 + (i-1)*49, 0, 43),
+        item[2]
+    )
+
+    b.MouseButton1Click:Connect(function()
+        Config.Accent = item[2]
+        C.accent = item[2]
+
+        outline(main, C.accent, 0.15)
+
+        for _, navBtn in pairs(navButtons) do
+            if navBtn.BackgroundColor3 == C.accent then
+                navBtn.BackgroundColor3 = C.accent
+            end
+        end
+
+        setStatus("THEME: " .. item[1], C.accent)
+    end)
+end
+
+local animationCard = card(settingsPage,
+    UDim2.new(1, -6, 0, 60),
+    UDim2.fromOffset(3, 292)
+)
+
+text(animationCard, "SMOOTH ANIMATIONS",
+    UDim2.new(0.7, 0, 1, 0),
+    UDim2.fromOffset(12, 0),
+    Enum.Font.GothamBold
+).TextSize = 11
+
+local animationButton = newButton(animationCard, "ON",
+    UDim2.fromOffset(65, 32),
+    UDim2.new(1, -77, 0.5, -16),
+    C.green
+)
+
+animationButton.MouseButton1Click:Connect(function()
+    Config.Animation = not Config.Animation
+
+    animationButton.Text = Config.Animation and "ON" or "OFF"
+    animationButton.BackgroundColor3 =
+        Config.Animation and C.green or C.card
+end)
+
+local controlsCard = card(settingsPage,
+    UDim2.new(1, -6, 0, 65),
+    UDim2.fromOffset(3, 365)
+)
+
+text(controlsCard, "KEYBOARD SHORTCUT",
+    UDim2.new(1, -20, 0, 22),
+    UDim2.fromOffset(12, 5),
+    Enum.Font.GothamBold
+).TextSize = 10
+
+text(controlsCard, "RightShift - Show / Hide menu",
+    UDim2.new(1, -20, 0, 20),
+    UDim2.fromOffset(12, 29),
+    Enum.Font.Gotham, C.muted
+).TextSize = 10
+
+--========================================================
+-- FPS AND PING MONITOR
+--========================================================
+
+local frameCount = 0
+local fpsElapsed = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    frameCount += 1
+    fpsElapsed += dt
+
+    if fpsElapsed >= 0.5 then
+        local fps = math.floor(frameCount / fpsElapsed + 0.5)
+
+        fpsLabel.Text = "FPS: " .. fps
+
+        frameCount = 0
+        fpsElapsed = 0
+
+        local ok, ping = pcall(function()
+            return player:GetNetworkPing() * 1000
+        end)
+
+        if ok then
+            pingLabel.Text = "PING: " .. math.floor(ping + 0.5) .. " ms"
+        end
+    end
+end)
+
+--========================================================
+-- AUTO TP
+--========================================================
+
+task.spawn(function()
+    while gui.Parent do
+        if Config.AutoTP then
+            local arena = getSelectedArena()
+
+            if arena then
+                teleportTo(arena)
+            else
+                setStatus("SELECT AN ARENA", C.yellow)
+            end
+
+            task.wait(Config.AutoTPInterval)
+        else
+            task.wait(0.2)
+        end
+    end
+end)
+
+--========================================================
+-- AUTO SKIP
+--========================================================
+
+task.spawn(function()
+    while gui.Parent do
+        if Config.AutoSkip then
+            local event = getRelay()
+
+            if event then
+                pcall(function()
+                    event:FireServer("Skip")
+                end)
+            else
+                setStatus("RELAY NOT FOUND", C.red)
+            end
+        end
+
+        task.wait(Config.AutoSkip and 1 or 0.2)
+    end
+end)
+
+--========================================================
+-- AUTOMATIC REFRESH
+--========================================================
+
+task.spawn(function()
+    while gui.Parent do
+        task.wait(1)
+
+        if gui.Parent then
+            rebuildArenas(false)
+        end
+    end
+end)
+
+--========================================================
+-- CIRCLE MINIMIZE
+--========================================================
+
+local orb = newButton(gui, "X",
+    UDim2.fromOffset(55, 55),
+    UDim2.new(0, 20, 0.5, -27),
+    C.accent
+)
+
+orb.Visible = false
+orb.TextSize = 19
+round(orb, 30)
+outline(orb, C.white, 0.4)
+
+minimize.MouseButton1Click:Connect(function()
+    main.Visible = false
+    orb.Visible = true
+end)
+
+orb.MouseButton1Click:Connect(function()
+    main.Visible = true
+    orb.Visible = false
+end)
+
+--========================================================
+-- DRAGGING
+--========================================================
+
+local dragging = false
+local dragStart
+local startPosition
+
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        dragging = true
+        dragStart = input.Position
+        startPosition = main.Position
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        local delta = input.Position - dragStart
+
+        main.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+--========================================================
+-- RIGHT SHIFT
+--========================================================
+
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        if orb.Visible then
+            orb.Visible = false
+            main.Visible = true
+        else
+            main.Visible = not main.Visible
+        end
+    end
+end)
+
+--========================================================
+-- CLEANUP / INIT
+--========================================================
+
+switchTab("Main")
+rebuildArenas(true)
+
+print("================================")
+print(" ENCOUNTERS X v" .. VERSION)
+print(" CONTROL CENTER INITIALIZED")
+print("================================")
